@@ -68,8 +68,11 @@ struct shape {
     virtual void setNormal( float *nml ) {
         std::cerr << "Error: Cannot assign normal to non-plane class.\n";
     }
-    virtual void getNormal ( float *nml ) {
+    virtual void getNormal( float *nml ) {
         std::cerr << "Error: Cannot get normal from non-plane class.\n";
+    }
+    virtual void getUVDiffuse() {
+        std::cerr << "Error: Cannot get UV texture diffuse of base class \'Shape.\'\n";
     }
 
 };
@@ -434,6 +437,7 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
             float L_d[3] = { 0, 0, 0 };
             v3_normalize( L_d, fromIntersectionToLight );
             float toLightMagnitude = v3_length( fromIntersectionToLight );
+            float intersectionPoint[3] = { 0, 0, 0 };
 
             float intersectedT = std::numeric_limits<float>::infinity();
 
@@ -455,6 +459,12 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
             }
 
             if ( inShadow == false ) {
+                
+                intersectionPoint[0] = R_d[0];
+                intersectionPoint[1] = R_d[1];
+                intersectionPoint[2] = R_d[2];
+                v3_scale( intersectionPoint, closestT );
+                v3_add( intersectionPoint, R_o, intersectionPoint );
 
                 if ( objects[ closestObjectIndex ]->getShapeType() == "Plane" ) {
 
@@ -478,10 +488,15 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
                 O_spec[1] = objects[ closestObjectIndex ]->cSpec[1];
                 O_spec[2] = objects[ closestObjectIndex ]->cSpec[2];
 
+                // -------------------------- OBJECT DIFFUSE, PULL FROM TEXTURE ---------------------------------
                 float O_diff[3] = { 0, 0, 0 };
                 O_diff[0] = objects[ closestObjectIndex ]->cDiff[0];
                 O_diff[1] = objects[ closestObjectIndex ]->cDiff[1];
                 O_diff[2] = objects[ closestObjectIndex ]->cDiff[2];
+
+                
+
+                // ----------------------------------------------------------------------------------------------
 
                 float refl[3] = { 0, 0, 0 };
                 float negLight[3] = { L_d[0], L_d[1], L_d[2] };
