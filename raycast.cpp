@@ -40,14 +40,14 @@ struct shape {
     float *cDiff;
     float *cSpec;
     int *texture; // Allocated when the texture is obtained
-    PPMFile *textureData;
+    int txtrWidth;
+    int txtrHeight;
     float reflection = 0.f;
 
     shape() {
         position = new float[3]{ 0.f, 0.f, 0.f };
         cDiff = new float[3]{ 0.f, 0.f, 0.f };
         cSpec = new float[3]{ 0.f, 0.f, 0.f };
-        textureData = new PPMFile;
     }
 
     virtual ~shape() {
@@ -55,7 +55,6 @@ struct shape {
         delete[] cDiff;
         delete[] cSpec;
         delete[] texture;
-        delete textureData;
     }
 
     // float *rayOrigin, float *rayDirection
@@ -139,16 +138,14 @@ struct sphere : shape {
         float uPoint = phi / ( 2 * M_PI ) + ( 1 / 2 );
         float vPoint = theta / M_PI;
 
-        int x = ( int )( uPoint * ( this->textureData->width - 1 ) );
-        int y = ( int )( ( 1.0f - vPoint ) * ( this->textureData->height - 1 ) );
+        int x = ( int )( uPoint * ( this->txtrWidth - 1 ) );
+        int y = ( int )( ( 1.0f - vPoint ) * ( this->txtrHeight - 1 ) );
 
-        int index = ( y * this->textureData->width + x ) * 3;
+        int index = ( y * this->txtrWidth + x ) * 3;
 
-        diffColor[0] = texture[index] / 255.0f;
-        diffColor[1] = texture[index + 1] / 255.0f;
-        diffColor[2] = texture[index + 2] / 255.0f;
-
-        std::cout << "Notice: Sphere get UV Diffuse: " << uPoint << " " << vPoint << std::endl;
+        diffColor[0] = texture[index] / 255.f;
+        diffColor[1] = texture[index + 1] / 255.f;
+        diffColor[2] = texture[index + 2] / 255.f;
 
     }
 
@@ -191,10 +188,10 @@ struct plane : shape {
         nml[2] = normal[2];
     }
     void getUVDiffuse( float *intersectionPoint, float *diffColor ) {
-        std::cout << "Notice: Plane diffuse color constant." << std::endl;
         diffColor[0] = this->cDiff[0];
         diffColor[1] = this->cDiff[1];
         diffColor[2] = this->cDiff[2];
+        
     }
 
 };
@@ -374,7 +371,7 @@ int readScene( char *sceneFileName, shape ***objects, camera *camera, int *numbe
             else if ( tempPropString == "theta:" ) {
 
                 fscanf( stream, "%f", &( *lights )[ lightsTableIndex ]->theta );
-                ( *lights )[ lightsTableIndex ]->cosineTheta = ( float )cos( ( *lights )[ lightsTableIndex ]->theta * ( M_PI/ 180.f ) );
+                ( *lights )[ lightsTableIndex ]->cosineTheta = ( float )cos( ( *lights )[ lightsTableIndex ]->theta * ( M_PI / 180.f ) );
 
             }
             else if ( tempPropString == "angular_a0:" ) {
@@ -399,10 +396,14 @@ int readScene( char *sceneFileName, shape ***objects, camera *camera, int *numbe
 
                 char textureName[64];
                 assert( fscanf( stream, " \"%63[^\"]\" ", textureName ) );
-                int *texture;
+                int *readTexture;
                 PPMFile textureData;
 
-                readPPM( textureName, &texture, &textureData );
+                readPPM( textureName, &readTexture, &textureData );
+
+                ( *objects )[ objectsTableIndex ]->texture = readTexture;
+                ( *objects )[ objectsTableIndex ]->txtrWidth = textureData.width;
+                ( *objects )[ objectsTableIndex ]->txtrHeight = textureData.height;
 
             }
 
@@ -537,6 +538,7 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
 
                 float O_diff[3] = { 0, 0, 0 };
                 objects[ closestObjectIndex ]->getUVDiffuse( intersectionPoint, O_diff );
+                std::cout << "Notice: Plane get constants Diffuse: " << O_diff[0] << " " << O_diff[1] << " " << O_diff[2]  << std::endl;
 
                 // ----------------------------------------------------------------------------------------------
 
