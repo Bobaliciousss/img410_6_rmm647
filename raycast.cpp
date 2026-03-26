@@ -39,18 +39,21 @@ struct shape {
     float *position;
     float *cDiff;
     float *cSpec;
+    char *texture;
     float reflection = 0.f;
 
     shape() {
         position = new float[3]{ 0.f, 0.f, 0.f };
         cDiff = new float[3]{ 0.f, 0.f, 0.f };
         cSpec = new float[3]{ 0.f, 0.f, 0.f };
+        texture = new char[64];
     }
 
     virtual ~shape() {
         delete[] position;
         delete[] cDiff;
         delete[] cSpec;
+        delete[] texture;
     }
 
     // float *rayOrigin, float *rayDirection
@@ -71,7 +74,7 @@ struct shape {
     virtual void getNormal( float *nml ) {
         std::cerr << "Error: Cannot get normal from non-plane class.\n";
     }
-    virtual void getUVDiffuse() {
+    virtual void getUVDiffuse( float *intersectionPoint, float *diffColor ) {
         std::cerr << "Error: Cannot get UV texture diffuse of base class \'Shape.\'\n";
     }
 
@@ -121,6 +124,27 @@ struct sphere : shape {
     void setRadius(  float rds ) {
         this->radius = rds;
     }
+    void getUVDiffuse( float *intersectionPoint, float *diffColor ) {
+        
+        float D[3] = { 0.f, 0.f, 0.f };
+        D[0] = intersectionPoint[0] - this->position[0];
+        D[1] = intersectionPoint[1] - this->position[1];
+        D[2] = intersectionPoint[2] - this->position[2];
+        v3_normalize( D, D );
+
+        float phi = atan2( D[2], D[0] );
+        float theta = acos( D[1] );
+        float uPoint = phi / ( 2 * M_PI ) + ( 1 / 2 );
+        float vPoint = theta / M_PI;
+
+        // Get UV Diff
+
+        diffColor[0] = this->cDiff[0];
+        diffColor[1] = this->cDiff[1];
+        diffColor[2] = this->cDiff[2];
+
+        std::cout << "Notice: Sphere get UV Diffuse: " << uPoint << " " << vPoint << std::endl;
+    }
 
 };
 
@@ -159,6 +183,12 @@ struct plane : shape {
         nml[0] = normal[0];
         nml[1] = normal[1];
         nml[2] = normal[2];
+    }
+    void getUVDiffuse( float *intersectionPoint, float *diffColor ) {
+        std::cout << "Notice: Plane diffuse color constant." << std::endl;
+        diffColor[0] = this->cDiff[0];
+        diffColor[1] = this->cDiff[1];
+        diffColor[2] = this->cDiff[2];
     }
 
 };
@@ -359,6 +389,11 @@ int readScene( char *sceneFileName, shape ***objects, camera *camera, int *numbe
                 assert( fscanf( stream, "%f", &( *objects )[ objectsTableIndex ]->reflection ) == 1 );
 
             }
+            else if ( tempPropString == "texture:" ) {
+
+                assert( fscanf( stream, "%64s", ( *objects )[ objectsTableIndex ]->texture ) );
+
+            }
 
             c = fgetc( stream );
 
@@ -410,11 +445,18 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
                         
     }
 
-    float normal[3] = { 0, 0, 0 };
-    float I_ds[3] = { 0, 0, 0 };
-    float I_rf[3] = { 0, 0, 0 };
-    float reflectionConstant = 0;
+    float normal[3] = { 0.f, 0.f, 0.f };
+    float I_ds[3] = { 0.f, 0.f, 0.f };
+    float I_rf[3] = { 0.f, 0.f, 0.f };
+    float reflectionConstant = 0.f;
     bool inShadow;
+
+    float intersectionPoint[3] = { 0.f, 0.f, 0.f };
+    intersectionPoint[0] = R_d[0];
+    intersectionPoint[1] = R_d[1];
+    intersectionPoint[2] = R_d[2];
+    v3_scale( intersectionPoint, closestT );
+    v3_add( intersectionPoint, R_o, intersectionPoint );
 
     for ( int lightIndex=0; lightIndex<numberOfLights; lightIndex++ ) {
 
@@ -427,17 +469,17 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
         }
         else {
 
-            float L_o[3] = { 0, 0, 0 }; // Increment a tiny amount from the closest T to remove z-fighting
+            float L_o[3] = { 0.f, 0.f, 0.f }; // Increment a tiny amount from the closest T to remove z-fighting
             L_o[0] = R_o[0] + R_d[0] * ( closestT );
             L_o[1] = R_o[1] + R_d[1] * ( closestT );
             L_o[2] = R_o[2] + R_d[2] * ( closestT );
 
-            float fromIntersectionToLight[3] = { 0, 0, 0 };
+            float fromIntersectionToLight[3] = { 0.f, 0.f, 0.f };
             v3_from_points( fromIntersectionToLight, L_o, lights[ lightIndex ]->position );
             float L_d[3] = { 0, 0, 0 };
             v3_normalize( L_d, fromIntersectionToLight );
             float toLightMagnitude = v3_length( fromIntersectionToLight );
-            float intersectionPoint[3] = { 0, 0, 0 };
+            
 
             float intersectedT = std::numeric_limits<float>::infinity();
 
@@ -459,12 +501,6 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
             }
 
             if ( inShadow == false ) {
-                
-                intersectionPoint[0] = R_d[0];
-                intersectionPoint[1] = R_d[1];
-                intersectionPoint[2] = R_d[2];
-                v3_scale( intersectionPoint, closestT );
-                v3_add( intersectionPoint, R_o, intersectionPoint );
 
                 if ( objects[ closestObjectIndex ]->getShapeType() == "Plane" ) {
 
@@ -489,12 +525,9 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
                 O_spec[2] = objects[ closestObjectIndex ]->cSpec[2];
 
                 // -------------------------- OBJECT DIFFUSE, PULL FROM TEXTURE ---------------------------------
-                float O_diff[3] = { 0, 0, 0 };
-                O_diff[0] = objects[ closestObjectIndex ]->cDiff[0];
-                O_diff[1] = objects[ closestObjectIndex ]->cDiff[1];
-                O_diff[2] = objects[ closestObjectIndex ]->cDiff[2];
 
-                
+                float O_diff[3] = { 0, 0, 0 };
+                objects[ closestObjectIndex ]->getUVDiffuse( intersectionPoint, O_diff );
 
                 // ----------------------------------------------------------------------------------------------
 
@@ -562,9 +595,7 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
     if ( closestObjectIndex != -1 ) {
 
         // Intersection position in origin + t * direction
-        float reflectionPosition[3] = { R_d[0], R_d[1], R_d[2] };
-        v3_scale( reflectionPosition, closestT );
-        v3_add( reflectionPosition, R_o, reflectionPosition );
+        float reflectionPosition[3] = { intersectionPoint[0], intersectionPoint[1], intersectionPoint[2] };
         float epsilon = 0.0001f;
         reflectionPosition[0] += normal[0] * epsilon;
         reflectionPosition[1] += normal[1] * epsilon;
