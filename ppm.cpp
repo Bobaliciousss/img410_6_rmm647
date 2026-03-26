@@ -4,52 +4,70 @@
 #include "ppm.h"
 
 // Not declared in ppm.h
-void readComment( FILE *stream ) {
+void readComments( FILE *stream ) {
  
     int c;
 
-    while ( ( c = getc( stream ) ) != '#' ) { 
+    while ( ( c = getc( stream ) ) != EOF ) { 
+
+        if ( isspace( c ) ) {
+
+            continue;
+
+        }
+
+        if ( c == '#' ) {
+
+            while ((c = fgetc(stream)) != '\n' && c != EOF) {
+            }
+
+        } 
+        else {
+
+            ungetc(c, stream);
+            break;
+
+        }
+
     }
 
-    ungetc( c, stream );
-    
-    while ( ( c = getc( stream ) ) != '\n') {
-    }
-
-    ungetc( c, stream ); 
 }
 
 void readPPM( char *fileName, int **pixmap, PPMFile *metadata ) {
 
-    FILE *stream = fopen(fileName, "r");
+    std::cout << fileName << std::endl;
 
-    char magicNumber[3] = "xx";
+    FILE *stream = fopen( fileName, "r");
+    if ( !stream ) {
+        perror( "Failed to open ppm file." );
+        exit( EXIT_FAILURE );
+    }
+
+    char magicNumber[3] = {0};
     int result = fscanf( stream, "%2s", magicNumber );
     assert( result == 1 );
 
-    readComment( stream );
+    readComments( stream );
 
-    result = fscanf( stream, "%d %d\n", &metadata->width, &metadata->height );
+    result = fscanf( stream, "%d %d", &metadata->width, &metadata->height );
     assert( result == 2 );
 
-    result = fscanf( stream, "%d\n", &metadata->maxColor );
+    readComments( stream );
+
+    result = fscanf( stream, "%d", &metadata->maxColor );
     assert( result == 1 );
 
     metadata->mapSize = ( metadata->width )*( metadata->height )*3;
-    *pixmap = ( int* ) malloc( metadata->mapSize * sizeof( int ) );
+    *pixmap = new int[ metadata->mapSize ];
     assert( *pixmap != nullptr );
 
-    int tempChannelValue;
-    int index = 0;
+    for ( int index=0; index<metadata->mapSize; index++ ) {
 
-    while ( index < metadata->mapSize && ( fscanf( stream, "%d", &tempChannelValue ) ) == 1 ) {
+        assert( fscanf( stream, "%d", &( *pixmap )[ index ] ) == 1 );
 
-        ( *pixmap )[ index ] = tempChannelValue;
-        index++;
     }
 
     fclose( stream );
-
 
 }
 
