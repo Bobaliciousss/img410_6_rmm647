@@ -39,14 +39,15 @@ struct shape {
     float *position;
     float *cDiff;
     float *cSpec;
-    char *texture;
+    int *texture; // Allocated when the texture is obtained
+    PPMFile *textureData;
     float reflection = 0.f;
 
     shape() {
         position = new float[3]{ 0.f, 0.f, 0.f };
         cDiff = new float[3]{ 0.f, 0.f, 0.f };
         cSpec = new float[3]{ 0.f, 0.f, 0.f };
-        texture = new char[64];
+        textureData = new PPMFile;
     }
 
     virtual ~shape() {
@@ -54,6 +55,7 @@ struct shape {
         delete[] cDiff;
         delete[] cSpec;
         delete[] texture;
+        delete textureData;
     }
 
     // float *rayOrigin, float *rayDirection
@@ -74,7 +76,7 @@ struct shape {
     virtual void getNormal( float *nml ) {
         std::cerr << "Error: Cannot get normal from non-plane class.\n";
     }
-    virtual void getUVDiffuse( float *intersectionPoint, float *diffColor, int *texturePixmap, PPMFile textureMetadata ) {
+    virtual void getUVDiffuse( float *intersectionPoint, float *diffColor ) {
         std::cerr << "Error: Cannot get UV texture diffuse of base class \'Shape.\'\n";
     }
 
@@ -124,7 +126,7 @@ struct sphere : shape {
     void setRadius(  float rds ) {
         this->radius = rds;
     }
-    void getUVDiffuse( float *intersectionPoint, float *diffColor, int *textureMap, PPMFile textureMetadata ) {
+    void getUVDiffuse( float *intersectionPoint, float *diffColor ) {
         
         float D[3] = { 0.f, 0.f, 0.f };
         D[0] = intersectionPoint[0] - this->position[0];
@@ -137,16 +139,14 @@ struct sphere : shape {
         float uPoint = phi / ( 2 * M_PI ) + ( 1 / 2 );
         float vPoint = theta / M_PI;
 
-        int x = ( int )( uPoint * ( textureMetadata.width - 1 ) );
-        int y = ( int )( ( 1.0f - vPoint ) * ( textureMetadata.height - 1 ) );
+        int x = ( int )( uPoint * ( this->textureData->width - 1 ) );
+        int y = ( int )( ( 1.0f - vPoint ) * ( this->textureData->height - 1 ) );
 
-        int index = ( y * textureMetadata.width + x ) * 3;
+        int index = ( y * this->textureData->width + x ) * 3;
 
-        diffColor[0] = textureMap[index] / 255.0f;
-        diffColor[1] = textureMap[index + 1] / 255.0f;
-        diffColor[2] = textureMap[index + 2] / 255.0f;
-
-        delete[] textureMap;
+        diffColor[0] = texture[index] / 255.0f;
+        diffColor[1] = texture[index + 1] / 255.0f;
+        diffColor[2] = texture[index + 2] / 255.0f;
 
         std::cout << "Notice: Sphere get UV Diffuse: " << uPoint << " " << vPoint << std::endl;
 
@@ -397,8 +397,12 @@ int readScene( char *sceneFileName, shape ***objects, camera *camera, int *numbe
             }
             else if ( tempPropString == "texture:" ) {
 
-                assert( fscanf( stream, " \"%63[^\"]\" ", ( *objects )[ objectsTableIndex ]->texture ) );
-                std::cout << ( *objects )[ objectsTableIndex ]->texture << std::endl;
+                char textureName[64];
+                assert( fscanf( stream, " \"%63[^\"]\" ", textureName ) );
+                int *texture;
+                PPMFile textureData;
+
+                readPPM( textureName, &texture, &textureData );
 
             }
 
@@ -507,9 +511,6 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
 
             if ( inShadow == false ) {
 
-                PPMFile textureMetadata;
-                int *texturePixmap;
-
                 if ( objects[ closestObjectIndex ]->getShapeType() == "Plane" ) {
 
                     objects[ closestObjectIndex ]->getNormal( normal );
@@ -523,8 +524,6 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
                     normal[2] = L_o[2] - objects[ closestObjectIndex ]->position[2];
                     reflectionConstant = objects[ closestObjectIndex ]->reflection;
 
-                    readPPM( objects[ closestObjectIndex ]->texture, &texturePixmap, &textureMetadata );
-
                 }
 
                 v3_normalize( normal, normal );
@@ -537,7 +536,7 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
                 // -------------------------- OBJECT DIFFUSE, PULL FROM TEXTURE ---------------------------------
 
                 float O_diff[3] = { 0, 0, 0 };
-                objects[ closestObjectIndex ]->getUVDiffuse( intersectionPoint, O_diff, texturePixmap, textureMetadata );
+                objects[ closestObjectIndex ]->getUVDiffuse( intersectionPoint, O_diff );
 
                 // ----------------------------------------------------------------------------------------------
 
