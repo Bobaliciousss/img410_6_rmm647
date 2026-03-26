@@ -12,6 +12,7 @@ extern "C" {
 }
 
 int maxRecursionLevel = 7; // How many times light ray will bounce at max
+float epsilon = 0.0001f; // Offset for floating point imprecision
 
 float clamp( float value, float minimum, float maximum ) {
     if ( value < minimum )
@@ -135,17 +136,22 @@ struct sphere : shape {
 
         float phi = atan2( D[2], D[0] );
         float theta = acos( D[1] );
-        float uPoint = phi / ( 2 * M_PI ) + ( 1 / 2 );
+        float uPoint = phi / ( 2.f * M_PI ) + 0.5f;
         float vPoint = theta / M_PI;
 
         int x = ( int )( uPoint * ( this->txtrWidth - 1 ) );
-        int y = ( int )( ( 1.0f - vPoint ) * ( this->txtrHeight - 1 ) );
+        int y = ( int )( ( vPoint ) * ( this->txtrHeight - 1 ) );
 
         int index = ( y * this->txtrWidth + x ) * 3;
 
         diffColor[0] = texture[index] / 255.f;
         diffColor[1] = texture[index + 1] / 255.f;
         diffColor[2] = texture[index + 2] / 255.f;
+
+        // TEMPORARY
+        diffColor[0] = 0.5;
+        diffColor[1] = 0.5;
+        diffColor[2] = 0.5;
 
     }
 
@@ -482,15 +488,16 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
         else {
 
             float L_o[3] = { 0.f, 0.f, 0.f }; // Increment a tiny amount from the closest T to remove z-fighting
-            L_o[0] = R_o[0] + R_d[0] * ( closestT );
-            L_o[1] = R_o[1] + R_d[1] * ( closestT );
-            L_o[2] = R_o[2] + R_d[2] * ( closestT );
+            L_o[0] = R_o[0] + R_d[0] * ( closestT ) + epsilon;
+            L_o[1] = R_o[1] + R_d[1] * ( closestT ) + epsilon;
+            L_o[2] = R_o[2] + R_d[2] * ( closestT ) + epsilon;
 
             float fromIntersectionToLight[3] = { 0.f, 0.f, 0.f };
             v3_from_points( fromIntersectionToLight, L_o, lights[ lightIndex ]->position );
             float L_d[3] = { 0, 0, 0 };
             v3_normalize( L_d, fromIntersectionToLight );
             float toLightMagnitude = v3_length( fromIntersectionToLight );
+
             float intersectedT = std::numeric_limits<float>::infinity();
 
             for ( int objectIndex=0; objectIndex<numberOfShapes; objectIndex++ ) {
@@ -607,7 +614,7 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
 
         // Intersection position in origin + t * direction
         float reflectionPosition[3] = { intersectionPoint[0], intersectionPoint[1], intersectionPoint[2] };
-        float epsilon = 0.0001f;
+        
         reflectionPosition[0] += normal[0] * epsilon;
         reflectionPosition[1] += normal[1] * epsilon;
         reflectionPosition[2] += normal[2] * epsilon;
