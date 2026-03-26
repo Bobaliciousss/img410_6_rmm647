@@ -538,7 +538,7 @@ void recurse( float *R_o, float *R_d, int level, float *I, shape **objects, int 
 
                 float O_diff[3] = { 0, 0, 0 };
                 objects[ closestObjectIndex ]->getUVDiffuse( intersectionPoint, O_diff );
-                std::cout << "Notice: Plane get constants Diffuse: " << O_diff[0] << " " << O_diff[1] << " " << O_diff[2]  << std::endl;
+                //std::cout << "Notice: Plane get constants Diffuse: " << O_diff[0] << " " << O_diff[1] << " " << O_diff[2]  << std::endl;
 
                 // ----------------------------------------------------------------------------------------------
 
