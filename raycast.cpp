@@ -148,11 +148,6 @@ struct sphere : shape {
         diffColor[1] = texture[index + 1] / 255.f;
         diffColor[2] = texture[index + 2] / 255.f;
 
-        // TEMPORARY
-        diffColor[0] = 0.5;
-        diffColor[1] = 0.5;
-        diffColor[2] = 0.5;
-
     }
 
 };
@@ -688,7 +683,7 @@ int main(int argc, char *argv[])
                     float I[3] = { 0.f, 0.f, 0.f };
 
                     recurse( R_o, R_d, 0, I, objects, numberOfShapes, lights, numberOfLights );
-
+                    
                     I[0] = clamp( I[0], 0, 1 );
                     I[1] = clamp( I[1], 0, 1 );
                     I[2] = clamp( I[2], 0, 1 );

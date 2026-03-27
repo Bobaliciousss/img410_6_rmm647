@@ -1,0 +1,6 @@
+img410scene
+camera width: 2 height: 2;
+sphere texture: "bob.ppm" c_spec: 1 1 1 position: 0 1 -5 radius: 2;
+plane c_diff: 0.3 0.3 0.3 position: 0 -1 0 normal: 0 1 0;
+light color: 4 4 4 radial_a2: 0.1 radial_a1: 0.1 radial_a0: 0.1 position: 1 2 3;
+end
